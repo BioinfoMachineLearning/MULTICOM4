@@ -122,7 +122,7 @@ The v2.1.0 AlphaFold-Multimer model weights: https://storage.googleapis.com/alph
 
 ```python
 # Note: here the parameters should be the absolute paths
-python download_database_and_tools.py --multicom4db_dir <YOUR_MULTICOM4_DB_DIR>
+python download_database_and_tools.py --multicom4db_dir <YOUR_MULTICOM4_DB_DIR> --afdb_dir <YOUR_ALPHAFOLD_DB_DIR>
 
 # Configure the MULTICOM4 system
 # Replace $MULTICOM4_INSTALL_DIR with your MULTICOM4 installation directory
@@ -132,12 +132,19 @@ python configure.py --envdir ~/miniconda3/envs/multicom4 --multicom4db_dir <YOUR
 
 # e.g, 
 # python download_database_and_tools.py \
-# --multicom4db_dir /home/multicom4/tools/multicom4_db
+# --multicom4db_dir /home/multicom4/tools/multicom4_db \
+# --afdb_dir /home/multicom4/tools/alphafold_databases/
 
 # python configure.py \
 # --multicom4db_dir /home/multicom4/tools/multicom4_db \
 # --afdb_dir /home/multicom4/tools/alphafold_databases/
 ```
+`download_database_and_tools.py` needs `--afdb_dir` because, besides the MULTICOM4 databases, it adds
+three things the AlphaFold2/AlphaFold-Multimer download does not provide:
+* the `.ssi` indexes DeepMSA2 needs for `uniref90.fasta` and `mgy_clusters_2023_02.fa`
+* the `UniRef30_2023_02_a3m_db` / `_hhm_db` names DeepMSA2's hhblits looks for
+* `pdb70_newest`, the newer PDB70 used by the `default_pdb70_new` predictor
+
 The configure.py python script will 
 * Copy the alphafold_addon scripts
 * Create the configuration file (bin/db_option) for running the system

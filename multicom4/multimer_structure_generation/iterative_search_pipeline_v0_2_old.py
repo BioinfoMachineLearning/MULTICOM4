@@ -44,15 +44,11 @@ class Multimer_iterative_generation_pipeline_monomer_old(config.pipeline):
 
         other_databases = []
         if self.predictor_config.foldseek_database == "esm_atlas":
-            other_databases = [os.path.join(self.params['foldseek_esm_atlas_database'], database) 
-                                for database in sorted(os.listdir(self.params['foldseek_esm_atlas_database'])) 
-                                if database.endswith('DB')]
+            other_databases = list_foldseek_databases(self.params['foldseek_esm_atlas_database'])
             print(f"Total {len(other_databases)} to be searched!")
         else:
             foldseek_pdb_database = self.params['foldseek_pdb_database']
-            alphafolddb_databases = [os.path.join(self.params['foldseek_af_database'], database) 
-                                    for database in sorted(os.listdir(self.params['foldseek_af_database'])) 
-                                    if database.endswith('DB')]
+            alphafolddb_databases = list_foldseek_databases(self.params['foldseek_af_database'])
 
             other_databases += alphafolddb_databases
 

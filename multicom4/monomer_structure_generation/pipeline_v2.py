@@ -13,6 +13,41 @@ from multicom4.common import config
 from multicom4.monomer_structure_refinement import iterative_refine_pipeline
 from multicom4.monomer_templates_search.structure_tmsearch_pipeline import monomer_tmsearch_based_template_search_pipeline
 
+def write_deepmsa_ranking(outdir):
+    """Rank the deepmsa2 alignments in outdir by the best pLDDT of their AlphaFold models.
+
+    Every deepmsa_* model folder in outdir is read, not just the predictors of the
+    current call: a later call that runs other predictors (the post-AF ESM ones, say)
+    must not drop the alignments ranked by an earlier one. The file is left untouched
+    when no model has finished yet, so a partial run cannot empty a complete ranking;
+    the deepmsa2 MSA pairing in N4 reads it and silently pairs nothing if it is empty.
+    """
+    deepmsa_alns = []
+    deepmsa_plddts = []
+    for method in sorted(os.listdir(outdir)):
+        if not method.startswith('deepmsa_'):
+            continue
+        ranking_json_file = os.path.join(outdir, method, "ranking_debug.json")
+        if not os.path.exists(ranking_json_file):
+            continue
+        ranking_json = json.loads(open(ranking_json_file).read())
+        plddts = [float(plddt) for plddt in ranking_json['plddts'].values()]
+        if not plddts:
+            continue
+        deepmsa_alns += [method.replace('deepmsa_', '')]
+        deepmsa_plddts += [np.max(np.array(plddts))]
+
+    ranking_file = os.path.join(outdir, 'deepmsa.rank')
+    if not deepmsa_alns:
+        print(f"No finished deepmsa2 model in {outdir}, keeping {ranking_file} as it is")
+        return
+
+    with open(ranking_file, 'w') as fw:
+        indices = np.argsort(-np.array(deepmsa_plddts))
+        for index in indices:
+            fw.write(f"{deepmsa_alns[index]}\t{deepmsa_plddts[index]}\n")
+
+
 class Monomer_structure_prediction_pipeline_v2(config.pipeline):
 
     def __init__(self, params, run_methods=None, is_subunit=False):
@@ -396,25 +431,7 @@ class Monomer_structure_prediction_pipeline_v2(config.pipeline):
                     os.system(f"sh {bash_file}")
 
         # add ranking for deepmsa2 alignments
-        deepmsa_alns = []
-        deepmsa_plddts = []
-        for method in self.run_methods:
-            if method.find('deepmsa') >= 0:
-                ranking_json_file = os.path.join(outdir, method, "ranking_debug.json")
-                if not os.path.exists(ranking_json_file):
-                    continue
-
-                ranking_json = json.loads(open(ranking_json_file).read())
-                plddts = []
-                for key in ranking_json['plddts'].keys():
-                    plddts += [float(ranking_json['plddts'][key])]
-                deepmsa_alns += [method.replace('deepmsa_', '')]
-                deepmsa_plddts += [np.max(np.array(plddts))]
-
-        with open(os.path.join(outdir, 'deepmsa.rank'), 'w') as fw:
-            indices = np.argsort(-np.array(deepmsa_plddts))
-            for index in indices:
-                fw.write(f"{deepmsa_alns[index]}\t{deepmsa_plddts[index]}\n")
+        write_deepmsa_ranking(outdir)
 
 
     def process(self, monomers, alndir, outdir, templatedir=None):
@@ -723,22 +740,4 @@ class Monomer_structure_prediction_pipeline_v2(config.pipeline):
                     os.system(f"sh {bash_file}")
 
         # add ranking for deepmsa2 alignments
-        deepmsa_alns = []
-        deepmsa_plddts = []
-        for method in self.run_methods:
-            if method.find('deepmsa') >= 0:
-                ranking_json_file = os.path.join(outdir, method, "ranking_debug.json")
-                if not os.path.exists(ranking_json_file):
-                    continue
-
-                ranking_json = json.loads(open(ranking_json_file).read())
-                plddts = []
-                for key in ranking_json['plddts'].keys():
-                    plddts += [float(ranking_json['plddts'][key])]
-                deepmsa_alns += [method.replace('deepmsa_', '')]
-                deepmsa_plddts += [np.max(np.array(plddts))]
-
-        with open(os.path.join(outdir, 'deepmsa.rank'), 'w') as fw:
-            indices = np.argsort(-np.array(deepmsa_plddts))
-            for index in indices:
-                fw.write(f"{deepmsa_alns[index]}\t{deepmsa_plddts[index]}\n")
+        write_deepmsa_ranking(outdir)
