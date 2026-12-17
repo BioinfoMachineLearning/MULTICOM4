@@ -28,6 +28,29 @@ from multiprocessing import Pool
 
 # Internal import (7716).
 
+def list_foldseek_databases(db_dir):
+    """Foldseek databases in db_dir, found by their <name>.dbtype file.
+
+    Covers both layouts: sharded databases named *DB (ESM atlas, the lab's AFDB groups)
+    and a single database with any other name, such as the af_db shipped in
+    foldseek_databases.tar.gz. The _ca, _h and _ss sidecar databases are skipped.
+    """
+    names = []
+    for filename in sorted(os.listdir(db_dir)):
+        if not filename.endswith('.dbtype'):
+            continue
+        name = filename[:-len('.dbtype')]
+        if name.endswith(('_ca', '_h', '_ss')):
+            continue
+        names += [name]
+
+    # Some database folders hold each database under both <name> and <name>.DB
+    # (the same bytes, or a symlink); keep one, so it is not searched twice.
+    names = [name for name in names if name + '.DB' not in names]
+
+    return [os.path.join(db_dir, name) for name in names]
+
+
 def find_template_in_alphafolddb(af_db_dir, template_name):
     template_pdb = os.path.join(af_db_dir, template_name)
     if os.path.exists(template_pdb):

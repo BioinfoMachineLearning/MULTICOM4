@@ -32,9 +32,7 @@ class Multimer_iterative_refinement_pipeline(config.pipeline):
 
         other_databases = []
         if self.predictor_config.foldseek_database == "esm_atlas":
-            esm_atlas_databases = [os.path.join(self.params['foldseek_esm_atlas_database'], database) 
-                                for database in sorted(os.listdir(self.params['foldseek_esm_atlas_database'])) 
-                                if database.endswith('DB')]
+            esm_atlas_databases = list_foldseek_databases(self.params['foldseek_esm_atlas_database'])
             # e.g, tm_.80_.90_plddt_.80_.90_14.DB
             pattern = r'tm_([\d.]+)_[\d.]+_plddt_([\d.]+)_[\d.]+'
             for esm_atlas_database in esm_atlas_databases:
@@ -48,9 +46,7 @@ class Multimer_iterative_refinement_pipeline(config.pipeline):
         else:
             foldseek_pdb_database = self.params['foldseek_pdb_database']
 
-            alphafolddb_databases = [os.path.join(self.params['foldseek_af_database'], database) 
-                                    for database in sorted(os.listdir(self.params['foldseek_af_database'])) 
-                                    if database.endswith('DB')]
+            alphafolddb_databases = list_foldseek_databases(self.params['foldseek_af_database'])
 
             other_databases += alphafolddb_databases
 
