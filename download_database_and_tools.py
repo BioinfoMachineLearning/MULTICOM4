@@ -35,14 +35,82 @@ def direct_download(tool, address, tools_dir):  ####Tools don't need to be confi
         print(tool+" has been installed "+tool_dir+"....Skip....")
 
 
+def build_esl_sfetch_index(fasta_file, esl_sfetch):
+    """Build the .ssi index DeepMSA2 needs for a jackhmmer/hmmsearch database.
+
+    AlphaFold's download scripts do not build these, and DeepMSA2 (dMSA and qMSA)
+    stops with "ssi index file missing" without them. The databases that ship from
+    this script, such as Metaclust, already carry their .ssi.
+    """
+    if not os.path.exists(fasta_file):
+        print(f"Cannot find {fasta_file}, skipping its .ssi index....")
+        return
+    if os.path.exists(fasta_file + ".ssi"):
+        print(f"{fasta_file}.ssi has been built....Skip....")
+        return
+    print(f"Building {fasta_file}.ssi (this takes a while for a large database)")
+    os.system(f"{esl_sfetch} --index {fasta_file}")
+
+
+def link_hhblits_db_names(db_prefix):
+    """Add the <db>_a3m_db / <db>_hhm_db names for an ffindex HH-suite database.
+
+    DeepMSA2's bundled hhblits looks for those names. Databases of the older
+    releases, uniclust30_2018_08 among them, carry both; UniRef30_2023_02 as
+    distributed carries only <db>_a3m.ffdata, so qMSA fails without these links.
+    """
+    for db_type in ['a3m', 'hhm']:
+        ffdata = f"{db_prefix}_{db_type}.ffdata"
+        linkname = f"{db_prefix}_{db_type}_db"
+        if not os.path.exists(ffdata):
+            print(f"Cannot find {ffdata}, skipping its {db_type}_db link....")
+            continue
+        if os.path.exists(linkname):
+            print(f"{linkname} has been linked....Skip....")
+            continue
+        os.symlink(os.path.basename(ffdata), linkname)
+        print(f"Linked {linkname} -> {os.path.basename(ffdata)}")
+
+
+def configure_alphafold_databases(afdb_dir, tools_dir):
+    """Add what MULTICOM4 needs on top of the AlphaFold2/AlphaFold-Multimer databases."""
+
+    # (a) .ssi indexes for the DeepMSA2 jackhmmer / hmmsearch databases
+    esl_sfetch = os.path.join(tools_dir, 'DeepMSA2/bin/dMSA/bin/esl-sfetch')
+    if os.path.exists(esl_sfetch):
+        build_esl_sfetch_index(os.path.join(afdb_dir, 'uniref90/uniref90.fasta'), esl_sfetch)
+        build_esl_sfetch_index(os.path.join(afdb_dir, 'mgnify/mgy_clusters_2023_02.fa'), esl_sfetch)
+    else:
+        print(f"Cannot find {esl_sfetch}, skipping the .ssi indexes....")
+
+    # (b) the hhblits database names DeepMSA2 expects for UniRef30
+    link_hhblits_db_names(os.path.join(afdb_dir, 'uniref30/UniRef30_2023_02'))
+
+    # (c) the newer PDB70, used by the default_pdb70_new predictor
+    pdb70_newest_dir = os.path.join(afdb_dir, 'pdb70_newest')
+    if os.path.exists(os.path.join(pdb70_newest_dir, 'pdb70_a3m.ffdata')):
+        print("pdb70_newest has been installed " + pdb70_newest_dir + "....Skip....")
+    else:
+        print("Download pdb70_newest\n")
+        makedir_if_not_exists(pdb70_newest_dir)
+        os.chdir(pdb70_newest_dir)
+        os.system("wget -c https://wwwuser.gwdg.de/~compbiol/data/hhsuite/databases/hhsuite_dbs/pdb70_from_mmcif_latest.tar.gz")
+        print("Decompressing " + pdb70_newest_dir)
+        os.system("tar -zxf pdb70_from_mmcif_latest.tar.gz && rm pdb70_from_mmcif_latest.tar.gz")
+        print("Downloading " + pdb70_newest_dir + "....Done")
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--multicom4db_dir', type=str, required=True)
+    parser.add_argument('--afdb_dir', type=str, required=True,
+                        help='the AlphaFold2/AlphaFold-Multimer database directory, the same one passed to configure.py')
     args = parser.parse_args()
 
     # Set directory of multicom databases and tools
     install_dir = os.path.dirname(os.path.realpath(__file__))
     database_dir = os.path.abspath(args.multicom4db_dir)
+    afdb_dir = os.path.abspath(args.afdb_dir)
     tools_dir = os.path.join(install_dir, "tools")
     af_dir = os.path.join(tools_dir, "alphafold-v2.3.2")
     bin_dir = os.path.join(install_dir, "bin")
@@ -53,6 +121,7 @@ if __name__ == '__main__':
     makedir_if_not_exists(log_dir)
 
     print("MULTICOM4 database path : "+ database_dir)
+    print("AlphaFold database path : "+ afdb_dir)
     print("MULTICOM4 tool path : "+ tools_dir)
 
     ### (1) Download basic tools
@@ -91,7 +160,10 @@ if __name__ == '__main__':
     if not os.path.exists("pdb_release_date_filtered.csv"):
         os.system("wget http://sysbio.rnet.missouri.edu/multicom_cluster/multicom3_db_tools/databases/pdb_release_date_filtered.csv")
 
-    ### (3) copy the alphafold-addon scripts
+    ### (3) Add what MULTICOM4 needs on top of the AlphaFold databases
+    configure_alphafold_databases(afdb_dir, tools_dir)
+
+    ### (4) copy the alphafold-addon scripts
     alphafold_addon_dir = os.path.join(install_dir, 'alphafold_addon')
     if not os.path.exists(alphafold_addon_dir):
         raise Exception(f"Cannot find alphafold_addon_dir: {alphafold_addon_dir}")
